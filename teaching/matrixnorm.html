@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operator Norm = Largest Singular Value (2×2)</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f172a; --ink:#e6edf3; --muted:#9aa7bd;
+    --blue:#60a5fa; --green:#9ae6b4; --orange:#f6c177; --pink:#f472b6;
+    --border:#1f2a44;
+  }
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial}
+  .wrap{max-width:1100px;margin:24px auto;padding:0 14px}
+  h1{font-size:20px;margin:0 0 6px 0}
+  .row{display:flex;gap:14px;flex-wrap:nowrap;align-items:flex-start}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px}
+  .controls{width:360px;flex:0 0 360px}
+  .ctrl{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .ctrl label{min-width:28px;text-align:right}
+  input[type=range]{flex:1}
+  input[type=number]{width:84px;background:#0b1222;color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:6px 8px}
+  canvas{background:#0b1222;border:1px solid var(--border);border-radius:12px;display:block}
+  .pill{display:inline-block;margin-right:8px;background:#0b1222;border:1px solid #22304b;border-radius:999px;padding:6px 10px;font:12px/1.2 ui-monospace,Menlo,Consolas,monospace}
+  .matrix-wrap{margin:6px 0 6px 0; font-size:22px; display:flex; align-items:center; gap:10px}
+  .mat-title{font-weight:600; font-size:22px}
+  table.matrix{border-collapse:collapse; font:22px/1.2 ui-monospace,Menlo,Consolas,monospace; color:var(--ink)}
+  table.matrix td{padding:4px 10px; text-align:right; min-width:56px}
+  .matrix-box{display:inline-block; padding:6px 10px; border-left:3px solid var(--ink); border-right:3px solid var(--ink)}
+  .norm-big{font:700 24px/1.2 ui-monospace,Menlo,Consolas,monospace; margin:4px 0 12px 0}
+  .legend{display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:8px; font-size:12px; color:var(--muted)}
+  .key{display:flex; align-items:center; gap:6px}
+  .dot{width:12px; height:12px; border-radius:3px; display:inline-block}
+  button{background:#182238;color:#e6edf3;border:1px solid #2a3957;border-radius:8px;padding:6px 10px;cursor:pointer}
+  button:hover{background:#22304b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Operator Norm = Largest Singular Value (2×2)</h1>
+  <div class="row">
+    <!-- Controls -->
+    <div class="card controls">
+      <div class="matrix-wrap">
+        <div class="mat-title">A =</div>
+        <div class="matrix-box">
+          <table class="matrix">
+            <tr><td id="ma">1.20</td><td id="mb">0.80</td></tr>
+            <tr><td id="mc">-0.50</td><td id="md">1.00</td></tr>
+          </table>
+        </div>
+      </div>
+      <div id="normBig" class="norm-big">||A||₂ = …</div>
+
+      <div class="ctrl">
+        <label for="a">a</label>
+        <input id="a" type="range" min="-2.5" max="2.5" step="0.01" value="1.2">
+        <input id="ia" type="number" min="-2.5" max="2.5" step="0.01" value="1.2">
+      </div>
+      <div class="ctrl">
+        <label for="b">b</label>
+        <input id="b" type="range" min="-2.5" max="2.5" step="0.01" value="0.8">
+        <input id="ib" type="number" min="-2.5" max="2.5" step="0.01" value="0.8">
+      </div>
+      <div class="ctrl">
+        <label for="c">c</label>
+        <input id="c" type="range" min="-2.5" max="2.5" step="0.01" value="-0.5">
+        <input id="ic" type="number" min="-2.5" max="2.5" step="0.01" value="-0.5">
+      </div>
+      <div class="ctrl">
+        <label for="d">d</label>
+        <input id="d" type="range" min="-2.5" max="2.5" step="0.01" value="1.0">
+        <input id="id" type="number" min="-2.5" max="2.5" step="0.01" value="1.0">
+      </div>
+
+      <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+        <button id="rand">Randomize</button>
+        <button id="reset">Reset</button>
+        <span class="pill" id="sigma">σ_max = …</span>
+        <span class="pill" id="sigma2">σ_min = …</span>
+      </div>
+
+      <div class="legend">
+        <span class="key"><span class="dot" style="background: var(--blue)"></span> blue = unit circle</span>
+        <span class="key"><span class="dot" style="background: var(--green)"></span> green = A · (unit circle)</span>
+        <span class="key"><span class="dot" style="background: var(--orange)"></span> orange = v₁ (right singular vector)</span>
+        <span class="key"><span class="dot" style="background: var(--pink)"></span> pink = A v₁ = σ_max u₁</span>
+      </div>
+    </div>
+
+    <!-- Plot -->
+    <div class="card" style="flex:1 1 640px">
+      <canvas id="cv" width="640" height="520"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id)=>document.getElementById(id);
+// sliders and number inputs
+const sliders = { a:$("a"), b:$("b"), c:$("c"), d:$("d") };
+const nums    = { a:$("ia"), b:$("ib"), c:$("ic"), d:$("id") };
+const matCells = { a:$("ma"), b:$("mb"), c:$("mc"), d:$("md") };
+const normBig = $("normBig");
+
+const cv = $("cv"), ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height, CX=W/2, CY=H/2, scale=120;
+
+function mat(){
+  return [parseFloat(sliders.a.value), parseFloat(sliders.b.value),
+          parseFloat(sliders.c.value), parseFloat(sliders.d.value)];
+}
+function mul(A,v){ return [A[0]*v[0]+A[1]*v[1], A[2]*v[0]+A[3]*v[1]];}
+function toXY(v){ return [CX + v[0]*scale, CY - v[1]*scale]; }
+
+// eigen of symmetric 2x2 (AtA)
+function eigenSym2x2(m00,m01,m11){
+  const tr=m00+m11, det=m00*m11 - m01*m01, disc=Math.max(0, tr*tr/4 - det);
+  const s=Math.sqrt(disc), l1=tr/2 + s, l2=tr/2 - s;
+  function eigvec(l){ const a=m00-l,b=m01,c=m01,d=m11-l; let v;
+    if (Math.abs(a)+Math.abs(b) > Math.abs(c)+Math.abs(d)) v=[-b, a]; else v=[-d, c];
+    const n=Math.hypot(v[0],v[1])||1; return [v[0]/n,v[1]/n]; }
+  const v1=eigvec(l1), v2=[-v1[1], v1[0]]; return {vals:[l1,l2], vecs:[v1,v2]};
+}
+function svd2x2(A){
+  const m00=A[0]*A[0]+A[2]*A[2], m01=A[0]*A[1]+A[2]*A[3], m11=A[1]*A[1]+A[3]*A[3];
+  const eig=eigenSym2x2(m00,m01,m11);
+  const s1=Math.sqrt(Math.max(0,eig.vals[0])), s2=Math.sqrt(Math.max(0,eig.vals[1]));
+  const v1=eig.vecs[0];
+  const Av1 = mul(A, v1);
+  const u1 = (s1>1e-12) ? [Av1[0]/s1, Av1[1]/s1] : [1,0];
+  return { s1, s2, v1, u1 };
+}
+
+function draw(){
+  const A = mat();
+  // update matrix display
+  matCells.a.textContent = parseFloat(sliders.a.value).toFixed(2);
+  matCells.b.textContent = parseFloat(sliders.b.value).toFixed(2);
+  matCells.c.textContent = parseFloat(sliders.c.value).toFixed(2);
+  matCells.d.textContent = parseFloat(sliders.d.value).toFixed(2);
+
+  ctx.clearRect(0,0,W,H);
+  // axes
+  ctx.strokeStyle = "#20304d"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,CY); ctx.lineTo(W,CY); ctx.moveTo(CX,0); ctx.lineTo(CX,H); ctx.stroke();
+
+  // unit circle (blue)
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim() || "#60a5fa";
+  ctx.lineWidth = 2; ctx.beginPath();
+  for(let t=0;t<=360;t++){ const th=t*Math.PI/180; const p=[Math.cos(th),Math.sin(th)]; const [x,y]=toXY(p); if(t===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+  ctx.stroke();
+
+  // ellipse = A*(unit circle) (green)
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || "#9ae6b4";
+  ctx.lineWidth = 2; ctx.beginPath();
+  for(let t=0;t<=360;t++){ const th=t*Math.PI/180; const p=[Math.cos(th),Math.sin(th)]; const q=mul(A,p); const [x,y]=toXY(q); if(t===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+  ctx.stroke();
+
+  // SVD pieces
+  const S = svd2x2(A);
+  const s1=S.s1, s2=S.s2, v1=S.v1, u1=S.u1;
+  const Av1 = [u1[0]*s1, u1[1]*s1];
+
+  // v1 (orange)
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--orange').trim() || "#f6c177";
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(CX,CY); let P=toXY(v1); ctx.lineTo(P[0],P[1]); ctx.stroke();
+
+  // Av1 (pink)
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--pink').trim() || "#f472b6";
+  ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(CX,CY); P=toXY(Av1); ctx.lineTo(P[0],P[1]); ctx.stroke();
+
+  // readouts
+  $("sigma").textContent = "σ_max = " + s1.toFixed(4);
+  $("sigma2").textContent = "σ_min = " + s2.toFixed(4);
+  normBig.textContent = "||A||₂ = " + s1.toFixed(4);
+}
+
+// sync sliders ↔ number inputs
+for (const k of ["a","b","c","d"]) {
+  sliders[k].addEventListener('input', () => {
+    nums[k].value = sliders[k].value;
+    draw();
+  });
+  nums[k].addEventListener('input', () => {
+    let v = parseFloat(nums[k].value);
+    if (!Number.isFinite(v)) return;
+    v = Math.min(Math.max(v, parseFloat(nums[k].min)), parseFloat(nums[k].max));
+    sliders[k].value = v.toString();
+    draw();
+  });
+}
+
+$("rand").addEventListener('click', ()=>{
+  for (const k of ["a","b","c","d"]) {
+    const v = (Math.random()*5-2.5).toFixed(2);
+    sliders[k].value = v; nums[k].value = v;
+  }
+  draw();
+});
+$("reset").addEventListener('click', ()=>{
+  const def = {a:1.2, b:0.8, c:-0.5, d:1.0};
+  for (const k of ["a","b","c","d"]) { sliders[k].value = def[k]; nums[k].value = def[k]; }
+  draw();
+});
+
+draw();
+</script>
+</body>
+</html>
